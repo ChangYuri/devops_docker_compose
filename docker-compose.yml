@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  database:
+    build: ./devops_final_database
+    image: yurichang/database:latest
+    environment:
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./devops_final_database/database:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+# the pg_isready command checks if the PostgreSQL server is ready to accept connections. 
+  product-service:
+    build: ./devops_final_product
+    image: yurichang/product-service:latest
+    environment:
+      DB_HOST: database
+      DB_NAME: ecommerce
+      DB_USER: postgres
+      DB_PASSWORD: password
+      PORT: 3001
+    ports:
+      - "3001:3001"
+    depends_on:
+      database:
+        condition: service_healthy
+
+  order-service:
+    build: ./devops_final_order
+    image: yurichang/order-service:latest
+    environment:
+      DB_HOST: database
+      DB_NAME: ecommerce
+      DB_USER: postgres
+      DB_PASSWORD: password
+      PORT: 3002
+    ports:
+      - "3002:3002"
+    depends_on:
+      database:
+        condition: service_healthy
+      product-service:
+        condition: service_started
+
+  frontend:
+    build: ./devops_final_ecommerce
+    image: yurichang/frontend:latest
+    ports:
+      - "8080:80"
+    depends_on:
+      - product-service
+      - order-service
+
+  scanner:
+    image: ghcr.io/aquasecurity/trivy:0.44.0
+    volumes:
+      - ./scan-reports:/reports
+      - /var/run/docker.sock:/var/run/docker.sock
+    entrypoint: ["sleep", "infinity"]
+
+volumes:
+  db-data:
